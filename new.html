@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Interactive City 3D Navigation</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      color: white;
+      margin: 0;
+      text-align: center;
+      background-color: black;
+      cursor: crosshair;
+      overflow: hidden;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Header with navigation buttons */
+    .header {
+      top: 5%;
+      position: fixed;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      z-index: 10;
+    }
+    .nav-btn {
+      border-radius: 50px;
+      padding: 10px 25px;
+      cursor: pointer;
+      background: #FF3366;
+      color: white;
+      border: none;
+      font-weight: bold;
+      transition: 0.3s;
+    }
+    .nav-btn:hover { background: #FF6699; }
+
+    /* Footer */
+    .footer {
+      bottom: 3%;
+      position: fixed;
+      width: 100%;
+      color: gray;
+      text-align: center;
+    }
+    small { color: rgba(255,255,255,0.6); }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER Navigation -->
+  <div class="header">
+    <button class="nav-btn" onclick="goToView(0)">View 1</button>
+    <button class="nav-btn" onclick="goToView(1)">View 2</button>
+    <button class="nav-btn" onclick="goToView(2)">View 3</button>
+    <button class="nav-btn" onclick="goToView(3)">View 4</button>
+    <button class="nav-btn" onclick="cameraSet()">Focus Cars</button>
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer">
+    <h4>Interactive 3D City</h4>
+    <small>Powered by JAVASCRIPT</small>
+  </div>
+
+  <!-- THREE JS + GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/89/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/1.20.3/TweenMax.min.js"></script>
+
+  <script>
+    // Renderer
+    var renderer = new THREE.WebGLRenderer({antialias:true});
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    // Scene & Camera
+    var scene = new THREE.Scene();
+    var camera = new THREE.PerspectiveCamera(20, window.innerWidth/window.innerHeight, 1, 500);
+    camera.position.set(0,2,14);
+
+    // Fog & Background
+    var themeColor = 0xF02050; 
+    scene.background = new THREE.Color(themeColor);
+    scene.fog = new THREE.Fog(themeColor, 10, 16);
+
+    // City objects
+    var city = new THREE.Object3D();
+    var town = new THREE.Object3D();
+    var smoke = new THREE.Object3D();
+    scene.add(city);
+    city.add(town);
+    city.add(smoke);
+
+    function mathRandom(num = 8){ return -Math.random()*num + Math.random()*num; }
+
+    function initCity(){
+      for(var i=1;i<100;i++){
+        var geometry = new THREE.BoxGeometry(1,0,0);
+        var material = new THREE.MeshStandardMaterial({color:0x111111, side:THREE.DoubleSide});
+        var cube = new THREE.Mesh(geometry, material);
+        cube.scale.y = 0.1 + Math.abs(mathRandom(8));
+        cube.scale.x = cube.scale.z = 0.9 + mathRandom(0.1);
+        cube.position.set(Math.round(mathRandom()), cube.scale.y/2, Math.round(mathRandom()));
+        cube.castShadow = cube.receiveShadow = true;
+        town.add(cube);
+      }
+
+      // Smoke/particles
+      var gmaterial = new THREE.MeshToonMaterial({color:0xFFFF00, side:THREE.DoubleSide});
+      var gparticular = new THREE.CircleGeometry(0.01, 3);
+      for(var h=1;h<300;h++){
+        var part = new THREE.Mesh(gparticular, gmaterial);
+        part.position.set(mathRandom(5), mathRandom(5), mathRandom(5));
+        smoke.add(part);
+      }
+
+      // Ground
+      var plane = new THREE.Mesh(new THREE.PlaneGeometry(60,60),
+        new THREE.MeshPhongMaterial({color:0x000000, transparent:true, opacity:0.9})
+      );
+      plane.rotation.x = -Math.PI/2;
+      plane.position.y = -0.001;
+      plane.receiveShadow = true;
+      city.add(plane);
+    }
+
+    // Lights
+    var ambient = new THREE.AmbientLight(0xFFFFFF, 4);
+    var spot = new THREE.SpotLight(0xFFFFFF, 20); spot.position.set(5,5,5); spot.castShadow = true;
+    var point = new THREE.PointLight(0xFFFFFF,0.5);
+    city.add(ambient); city.add(spot); city.add(point);
+
+    // Mouse
+    var mouse = new THREE.Vector2();
+    window.addEventListener('mousemove', (e)=>{
+      mouse.x = (e.clientX/window.innerWidth)*2-1;
+      mouse.y = -(e.clientY/window.innerHeight)*2+1;
+    });
+
+    // Cars
+    function cameraSet(){
+      var cgeo = new THREE.BoxGeometry(1,0.05,0.05);
+      var cmat = new THREE.MeshToonMaterial({color:0xFFFFFF});
+      var car = new THREE.Mesh(cgeo, cmat);
+      car.position.set(-20,0,mathRandom(3));
+      city.add(car);
+      TweenMax.to(car.position, 3, {x:20, repeat:-1, yoyo:true});
+    }
+
+    // Predefined camera positions
+    var cameraPositions = [
+      {x:0, y:2, z:14},
+      {x:14, y:5, z:0},
+      {x:0, y:10, z:-14},
+      {x:-14, y:5, z:0}
+    ];
+
+    function goToView(index){
+      var target = cameraPositions[index];
+      TweenMax.to(camera.position, 2, {
+        x: target.x,
+        y: target.y,
+        z: target.z,
+        onUpdate: function(){ camera.lookAt(city.position); }
+      });
+    }
+
+    // Animate
+    function animate(){
+      requestAnimationFrame(animate);
+      city.rotation.y -= (mouse.x*8 - camera.rotation.y)*0.001;
+      city.rotation.x -= (-(mouse.y*2) - camera.rotation.x)*0.001;
+      if(city.rotation.x<-0.05) city.rotation.x=-0.05;
+      if(city.rotation.x>1) city.rotation.x=1;
+      smoke.rotation.y += 0.01;
+      smoke.rotation.x += 0.01;
+      camera.lookAt(city.position);
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', ()=>{
+      camera.aspect = window.innerWidth/window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Start
+    initCity();
+    animate();
+  </script>
+</body>
+</html>
+
